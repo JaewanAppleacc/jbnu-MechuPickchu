@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/mealPlans/{slot} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function valid(data) {
+        return data.keys().hasAll(['date', 'meal', 'restaurantId', 'note', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['date', 'meal', 'restaurantId', 'note', 'createdAt', 'updatedAt'])
+          && data.date is string
+          && data.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+          && data.meal in ['점심', '저녁']
+          && slot == data.date + (data.meal == '점심' ? '_lunch' : '_dinner')
+          && data.restaurantId is string && data.restaurantId.matches('^[a-z0-9-]{1,40}$')
+          && data.note is string && data.note.size() <= 160
+          && data.createdAt is timestamp
+          && data.updatedAt == request.time;
+      }
+
+      allow get, list, delete: if owner();
+      allow create: if owner() && valid(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner() && valid(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['restaurantId', 'note', 'updatedAt']);
+    }
+  }
+}
