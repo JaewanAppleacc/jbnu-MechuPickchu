@@ -66,7 +66,7 @@ npm run build
 - 신정문 사진은 사용자가 첨부한 야경을 편집해 사용했습니다. 시작 지점은 [전북대학교 신정문](https://www.openstreetmap.org/way/1228643053)입니다.
 - 지도는 [Esri World Imagery](https://www.arcgis.com/home/item.html?id=2a060171c43e44888911e0d89145fd0c)를 표시합니다. 도로·건물 형상은 [OpenStreetMap](https://www.openstreetmap.org/copyright) ODbL 데이터입니다.
 - 초기 특성 선택 화면의 원형 오브젝트와 색 전환은 [Superlocal](https://www.superlocaldesign.com/en) 홈을 참고했습니다. 현재 큰 특성은 사진 카드로 배치하며 세부 특성과 같은 크기의 창에 표시합니다.
-- [6G Studio](https://6g-studio.com/)의 공간에 배치된 작업 카드와 [Cipher](https://cipher.tv/)의 어두운 바탕·사진 배열을 큰 특성 화면의 참고로 사용했습니다.
+- 큰 특성 카드의 입체 움직임과 추천 단계 전환은 [6G Studio](https://6g-studio.com/)에서 참고했습니다. 초기 화면의 어두운 바탕과 사진 배열은 [Cipher](https://cipher.tv/)를 참고했습니다.
 
 ### 음식 참고 사진
 
