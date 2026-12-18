@@ -1,7 +1,6 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { areas, avoidances, initialConditions, matchingTraits, meals, otherMenus, searchRestaurants, traitGroupById, traitGroups, won } from './dining.js';
-import { availableGroups, criteriaLimit, diningFlow, initialDiningFlow } from './diningFlow.js';
-import { criterionSlots } from './criterionLayout.js';
+import { availableGroups, diningFlow, initialDiningFlow } from './diningFlow.js';
 import Modal from './Modal.jsx';
 import './dining-panel.css';
 
@@ -36,21 +35,20 @@ function MealFilters({ conditions, patch }) {
   );
 }
 
-function CriterionField({ criteria, pending, onToggle, moving }) {
+function CriterionField({ criteria, onToggle }) {
   return (
-    <div className={`criterion-field${moving ? '' : ' criterion-field--still'}`} role="group" aria-label="큰 특성">
-      {traitGroups.map((group, index) => {
-        const { x, y, diameter } = criterionSlots[group.id];
-        const selected = pending === group.id || criteria.includes(group.id);
+    <div className="criterion-field" role="group" aria-label="큰 특성">
+      {traitGroups.map((group) => {
+        const selected = criteria.includes(group.id);
         return (
           <button type="button" key={group.id} className="criterion-card"
-            style={{ '--slot-x': x, '--slot-y': y, '--diameter': diameter, '--index': index }}
             aria-label={group.label} aria-pressed={selected} onClick={() => onToggle(group.id)}>
-            <span className="criterion-face">
-              <FoodPhoto group={group} className="criterion-image" />
+            <span className="criterion-photo"><FoodPhoto group={group} className="criterion-image" /></span>
+            <span className="criterion-text">
               <span className="criterion-caption">{group.label}</span>
-              {selected && <span className="criterion-indicator" aria-hidden="true">✓</span>}
+              <span className="criterion-example">{group.traits.slice(0, 2).join(' · ')}</span>
             </span>
+            <span className="criterion-indicator" aria-hidden="true">{selected ? '✓' : '+'}</span>
           </button>
         );
       })}
@@ -110,8 +108,6 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
   const [flow, dispatch] = useReducer(diningFlow, initialDiningFlow);
   const [menuChoices, setMenuChoices] = useState({});
   const [visibleCount, setVisibleCount] = useState(resultsPerPage);
-  const motion = true;
-  const [pendingCriterion, setPendingCriterion] = useState(null);
   const heading = useRef(null);
   const { stage, criteria, traits, selected } = flow;
   const group = traitGroupById.get(flow.active);
@@ -127,34 +123,14 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
   }, [stage, open]);
 
   useEffect(() => {
-    if (!pendingCriterion || !open) return;
-    const timer = setTimeout(() => {
-      dispatch({ type: 'toggle-criterion', id: pendingCriterion });
-      setPendingCriterion(null);
-    }, 340);
-    return () => clearTimeout(timer);
-  }, [pendingCriterion, open]);
-
-  useEffect(() => {
     if (recommendRequest) {
       dispatch({ type: 'criteria' });
       setMenuChoices({});
-      setPendingCriterion(null);
     }
   }, [recommendRequest]);
 
   function toggleCriterion(id) {
-    if (pendingCriterion) return;
-    if (criteria.length === criteriaLimit - 1 && !criteria.includes(id) && motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setPendingCriterion(id);
-      return;
-    }
     dispatch({ type: 'toggle-criterion', id });
-  }
-
-  function close() {
-    setPendingCriterion(null);
-    onClose();
   }
 
   function patch(field, value) {
@@ -171,7 +147,7 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
   }
 
   return (
-    <Modal open={open} onClose={close} labelId="dining-title" className={`trait-panel trait-panel--${stage}`}>
+    <Modal open={open} onClose={onClose} labelId="dining-title" className={`trait-panel trait-panel--${stage}`}>
       <header className="trait-header">
         <div className="meal-switch" role="group" aria-label="식사 선택">
           {meals.map((meal) => <button type="button" key={meal} aria-pressed={meal === conditions.meal} onClick={() => patch('meal', meal)}>{meal}</button>)}
@@ -179,8 +155,8 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
         <div className="trait-actions">
           {recentReady && <button type="button" className="recent-exclusion" aria-pressed={excludeRecent}
             onClick={() => onExcludeRecent(!excludeRecent)}>{excludeRecent ? '최근 7일 메뉴 제외 ✓' : '최근 메뉴 제외'}</button>}
-          <button type="button" onClick={() => { setPendingCriterion(null); onPlans(); }}>{signedIn ? '내 식사 기록' : '로그인'}</button>
-          <button type="button" className="round-close" aria-label="추천 창 닫기" onClick={close}>×</button>
+          <button type="button" onClick={onPlans}>{signedIn ? '내 식사 기록' : '로그인'}</button>
+          <button type="button" className="round-close" aria-label="추천 창 닫기" onClick={onClose}>×</button>
         </div>
       </header>
 
@@ -189,16 +165,16 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
           <div className="trait-body">
             <div className="trait-copy">
               <h1 id="dining-title" tabIndex={-1} ref={heading}>어떤 <span>한 끼?</span></h1>
-              <p className="trait-help">기준을 최대 세 가지 고르거나<br /> 세부 특성부터 둘러보세요.</p>
+              <p className="trait-help">끌리는 기준을 최대 세 가지 골라보세요.</p>
             </div>
-            <CriterionField criteria={criteria} pending={pendingCriterion} onToggle={toggleCriterion} moving={open && motion} />
+            <CriterionField criteria={criteria} onToggle={toggleCriterion} />
           </div>
           <footer className="trait-footer">
             <div className="trait-selected" aria-label="선택한 큰 특성">
               {criteria.map((id) => <button type="button" key={id} aria-label={`${traitGroupById.get(id).label} 선택 해제`}
                 onClick={() => toggleCriterion(id)}>{traitGroupById.get(id).label} ×</button>)}
             </div>
-            <button type="button" className="food-primary" onClick={() => { setPendingCriterion(null); dispatch({ type: 'details' }); }}>세부 특성 보기 <span aria-hidden="true">↗</span></button>
+            <button type="button" className="food-primary" onClick={() => dispatch({ type: 'details' })}>세부 특성 보기 <span aria-hidden="true">↗</span></button>
           </footer>
         </div>
       )}
