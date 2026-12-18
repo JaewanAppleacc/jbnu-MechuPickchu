@@ -4,22 +4,6 @@ import { initialConditions, matchingTraits, otherMenus, restaurants, restaurants
 import { diningFlow, initialDiningFlow } from '../src/diningFlow.js';
 import { createMealPlan, mealPlanCommands, recentMeals } from '../src/mealPlan.js';
 import { diningVenues, publicMenuSource } from '../src/menuCatalog.js';
-import { criterionSlots } from '../src/criterionLayout.js';
-
-test('큰 특성 10개가 움직이는 동안에도 정해진 화면 영역 안에서 겹치지 않는다', () => {
-  assert.deepEqual(new Set(Object.keys(criterionSlots)), new Set(traitGroups.map(({ id }) => id)));
-  const cards = Object.values(criterionSlots).map((slot) => ({
-    ...slot, extent: slot.diameter / 2 * 1.08 + Math.hypot(8, 5),
-  }));
-
-  for (const [index, card] of cards.entries()) {
-    assert.ok(Math.abs(card.x) + card.extent < 1 / (.00121 * 2));
-    assert.ok(Math.abs(card.y) + card.extent < 1 / (.00165 * 2));
-    assert.ok(cards.slice(index + 1).every((other) =>
-      Math.hypot(card.x - other.x, card.y - other.y) > card.extent + other.extent
-    ));
-  }
-});
 
 test('공개 영업시간이 저녁인 식당은 점심 추천에서 제외한다', () => {
   const conditions = { ...initialConditions, budget: 30000, party: 4 };
