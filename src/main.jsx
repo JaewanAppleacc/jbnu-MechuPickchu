@@ -86,6 +86,7 @@ function App() {
       )}
       {!introActive && !overlay && (
         <div className="dining-launch">
+          <span>메추픽추</span>
           {Boolean(mappedPlaces.length) && <span>{mappedPlaces.length}곳 표시 중</span>}
           <button ref={launch} type="button" onClick={() => setOverlay('dining')}>
             {mappedPlaces.length ? '추천 다시 열기' : '식당 추천 열기'} <span aria-hidden="true">↗</span>

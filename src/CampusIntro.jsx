@@ -52,7 +52,7 @@ export default function CampusIntro({ onStart, onFinish }) {
         />
         <div className="intro-title">
           <span>JEONBUK NATIONAL UNIVERSITY</span>
-          <strong>전주캠퍼스</strong>
+          <strong>메추픽추</strong>
         </div>
       </div>
     </section>

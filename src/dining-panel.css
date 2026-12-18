@@ -40,6 +40,8 @@
   --ink: #eeeae2;
   --muted: #b6b0a3;
   --rule: #e9e0cb35;
+  width: min(100%, 1330px, 94vw);
+  height: min(820px, 94dvh, calc(100dvh - 26px));
 }
 
 .trait-header {
@@ -112,7 +114,7 @@
   gap: 14px;
   padding: 14px var(--inset) 0;
 }
-.trait-stage--criteria .trait-copy h1 { font-size: clamp(39px, 5.2vw, 78px); }
+.trait-stage--criteria .trait-copy h1 { font-size: clamp(32px, min(5.2vw, 9dvh), 78px); }
 .trait-stage--criteria .trait-help { margin: 0; padding-bottom: 2px; }
 .trait-copy {
   position: relative;
@@ -443,8 +445,23 @@
 .dining-launch button { min-height: 35px; padding: 7px 11px; border: 0; border-radius: 999px; background: #dfea9e; color: #1c2113; font-size: 12px; font-weight: 750; }
 .dining-launch button + button { background: #eeeae0; }
 
+@media (min-width: 1600px) and (min-height: 900px) {
+  .food-modal-shade:has(> .trait-panel--criteria) { background: #111511d1; }
+  .trait-panel--criteria {
+    width: max(1330px, 64vw);
+    height: max(820px, 70dvh);
+  }
+  .trait-stage--criteria .trait-copy h1 { font-size: max(78px, 5.95dvh); }
+  .criterion-field {
+    width: 87%;
+    max-height: none;
+  }
+  .criterion-caption { font-size: clamp(13px, calc(25 * var(--field-unit)), max(27px, 2.05dvh)); }
+}
+
 @media (max-width: 670px) {
   .trait-panel { --inset: 11px; }
+  .trait-panel--criteria { width: 100%; }
   .trait-header { min-height: 50px; gap: 5px; }
   .trait-header button { min-height: 31px; padding: 5px 7px; font-size: 11px; }
   .trait-actions .round-close { width: 29px; font-size: 17px; }
@@ -456,6 +473,7 @@
   .trait-help { margin: 4px 0 8px; font-size: 12px; }
   .trait-help br { display: none; }
   .trait-stage--criteria .trait-copy { flex-direction: column; align-items: start; gap: 5px; }
+  .trait-stage--criteria .trait-copy h1 { font-size: clamp(32px, 9vw, 56px); }
   .criterion-field {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -490,6 +508,27 @@
   .trait-results-header { align-items: start; flex-direction: column; padding-block: 12px; }
   .menu-result-main { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .menu-result-notes { grid-column: 1 / -1; grid-row: 2; }
+}
+
+@media (max-height: 520px) {
+  .trait-panel--criteria > .trait-header, .trait-stage--criteria > .trait-footer {
+    min-height: 0;
+    padding-block: 4px;
+  }
+  .trait-stage--criteria .trait-copy { padding-top: 6px; }
+}
+
+@media (460px <= width <= 670px) and (max-height: 520px) {
+  .trait-stage--criteria .trait-body { grid-template-rows: auto minmax(144px, 1fr); }
+  .trait-stage--criteria .trait-copy { flex-direction: row; align-items: end; }
+  .trait-stage--criteria .trait-copy h1 { font-size: clamp(28px, 9dvh, 40px); }
+  .criterion-field {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .criterion-card { width: min(calc(100% - 7px), calc(50cqh - 16px)); }
+  .criterion-card:last-child { grid-column: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -548,4 +587,6 @@
 @media (max-width: 670px) {
   .trait-header { grid-template-columns: 1fr; }
   .trait-actions { justify-self: start; flex-wrap: wrap; }
+  .trait-panel--criteria > .trait-header { grid-template-columns: auto minmax(0, 1fr); }
+  .trait-panel--criteria .trait-actions { justify-content: flex-end; }
 }
