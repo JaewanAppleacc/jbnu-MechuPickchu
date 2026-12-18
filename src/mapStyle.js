@@ -6,9 +6,18 @@ const roads = {
 };
 const width = ['interpolate', ['linear'], ['zoom'], 13, 0.55, 16, 1.1, 18, 2.3];
 
+export const emptyRoute = { type: 'FeatureCollection', features: [] };
+
+const walkingRoute = {
+  type: 'line',
+  source: 'walking-route',
+  layout: { 'line-cap': 'round', 'line-join': 'round' },
+};
+
 export const mapStyle = {
   version: 8,
   sources: {
+    'walking-route': { type: 'geojson', data: emptyRoute },
     imagery: {
       type: 'raster',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
@@ -65,5 +74,7 @@ export const mapStyle = {
         'fill-extrusion-opacity': 0.78,
       },
     },
+    { ...walkingRoute, id: 'walking-route-halo', paint: { 'line-color': '#fff4ed', 'line-width': 9 } },
+    { ...walkingRoute, id: 'walking-route-line', paint: { 'line-color': '#e22532', 'line-width': 5 } },
   ],
 };

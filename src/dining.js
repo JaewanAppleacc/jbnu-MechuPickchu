@@ -1,4 +1,4 @@
-import { diningVenues, menuEntries, publicMenuSource } from './menuCatalog.js';
+import { diningVenues, menuEntries } from './menuCatalog.js';
 import { classifyMenu, minimumOrder } from './menuTraits.js';
 
 export const meals = ['점심', '저녁'];
@@ -30,7 +30,6 @@ export const restaurants = menuEntries.map((entry) => {
   return {
     ...venue, ...entry, minParty, tags: [entry.cuisine, ...tags], avoid,
     times: menuTime ? [menuTime] : (venue.hours ?? meals),
-    priceNote: venue.source === publicMenuSource ? '2022년 공개 가격' : '공개 메뉴판 가격',
   };
 });
 export const restaurantsById = new Map(restaurants.map((place) => [place.id, place]));

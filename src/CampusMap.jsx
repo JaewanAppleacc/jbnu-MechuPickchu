@@ -4,14 +4,15 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { campus, places } from './campus.js';
 import { won } from './dining.js';
-import { mapStyle } from './mapStyle.js';
+import { emptyRoute, mapStyle } from './mapStyle.js';
+import { routeTo, walkingMinutesTo, walkingOrigin } from './campusWalking.js';
 
 const overview = { padding: 12, bearing: 0 };
 const cameraEasing = (t) => 1 - (1 - t) ** 3;
 
 setWorkerUrl(workerUrl);
 
-function addPlace(map, place, rank, offset) {
+function addPlace(map, place, rank, offset, onOpen) {
   const button = document.createElement('button');
   button.className = `place-pin place-pin--${rank ? 'result' : place.type}`;
   if (place.point === campus.gate) button.classList.add('place-pin--gate');
@@ -32,60 +33,42 @@ function addPlace(map, place, rank, offset) {
   }
 
   const content = document.createElement('div');
-  const name = document.createElement('strong');
+  const name = document.createElement('h2');
   name.textContent = place.name;
   content.append(name);
-  if (rank || place.address) {
-    const note = document.createElement('small');
-    note.textContent = rank ? `${place.menu} · ${won(place.price)} · ${place.priceNote}` : place.address;
-    content.append(note);
+  if (place.menu) {
+    const menu = document.createElement('p');
+    menu.className = 'place-menu';
+    const dish = document.createElement('span');
+    dish.textContent = place.menu;
+    const price = document.createElement('strong');
+    price.textContent = won(place.price);
+    menu.append(dish, price);
+    content.append(menu);
+  }
+  const walkingMinutes = walkingMinutesTo(place.venueId);
+  if (walkingMinutes !== null) {
+    const walk = document.createElement('p');
+    walk.className = 'place-walk';
+    const origin = document.createElement('span');
+    origin.textContent = '공대 7호관에서';
+    const time = document.createElement('strong');
+    time.textContent = `도보 약 ${walkingMinutes}분`;
+    walk.append(origin, time);
+    content.append(walk);
   }
 
-  const distance = document.createElement('p');
-  distance.className = 'place-distance';
-  const locate = document.createElement('button');
-  locate.className = 'place-locate';
-  locate.type = 'button';
-  locate.textContent = '내 위치에서 거리 보기';
-  let busy = false;
-  function measure() {
-    if (busy) return;
-    if (!navigator.geolocation) {
-      distance.textContent = '이 브라우저는 위치 확인을 지원하지 않아요.';
-      return;
-    }
-    busy = true;
-    locate.disabled = true;
-    distance.textContent = '현재 위치를 확인하고 있어요…';
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      const radians = Math.PI / 180;
-      const lat1 = coords.latitude * radians;
-      const lat2 = place.point[1] * radians;
-      const dLat = lat2 - lat1;
-      const dLon = (place.point[0] - coords.longitude) * radians;
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-      const meters = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-      distance.textContent = '직선거리 약 ' + (meters < 1000 ? Math.round(meters / 10) * 10 + 'm' : (meters / 1000).toFixed(1) + 'km');
-      busy = false;
-      locate.disabled = false;
-    }, (error) => {
-      distance.textContent = error.code === 1 ? '위치 권한을 허용하면 거리를 볼 수 있어요.' : '현재 위치를 확인할 수 없어요. 다시 시도해 주세요.';
-      busy = false;
-      locate.disabled = false;
-    }, { timeout: 12000, maximumAge: 60000 });
-  }
-  locate.addEventListener('click', measure);
-  content.append(distance, locate);
   const naver = document.createElement('a');
   naver.className = 'place-naver';
   const query = `전주 ${place.name}`;
   naver.href = `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
   naver.target = '_blank';
   naver.rel = 'noopener noreferrer';
-  naver.textContent = '네이버 지도에서 찾기 ↗';
+  naver.textContent = '네이버 지도';
   content.append(naver);
-  const popup = new Popup({ offset: 20, closeButton: true, maxWidth: '290px', className: 'dining-place-popup' }).setDOMContent(content);
-  popup.on('open', measure);
+  const popup = new Popup({ offset: 20, closeButton: true, focusAfterOpen: false,
+    maxWidth: 'min(390px, calc(100vw - 32px))', className: 'dining-place-popup' }).setDOMContent(content);
+  if (onOpen) popup.on('open', onOpen);
   return new Marker({ element: button, offset }).setLngLat(place.point).setPopup(popup).addTo(map);
 }
 
@@ -96,6 +79,9 @@ export default function CampusMap({ introActive, introPlaying, panelOpen, result
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tilted, setTilted] = useState(false);
+  const [routeChoice, setRouteChoice] = useState(null);
+  const routePlace = (routeChoice?.results === results && results.find(({ venueId }) => venueId === routeChoice.venueId)) || results[0];
+  const route = routeTo(routePlace?.venueId);
 
   useEffect(() => {
     let instance;
@@ -162,34 +148,47 @@ export default function CampusMap({ introActive, introPlaying, panelOpen, result
     });
     duplicates.forEach((marker) => { marker.getElement().hidden = true; });
 
-    const bounds = new LngLatBounds();
     const positions = results.map(({ point }) => point.join(','));
     const markers = results.map((place, index) => {
-      bounds.extend(place.point);
       const shared = positions.flatMap((position, markerIndex) => position === positions[index] ? [markerIndex] : []);
       const offset = [(shared.indexOf(index) - (shared.length - 1) / 2) * 46, 0];
-      return addPlace(instance, place, index + 1, offset);
+      return addPlace(instance, place, index + 1, offset, () => setRouteChoice({ results, venueId: place.venueId }));
     });
-    const timer = window.setTimeout(() => {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const duration = reduced ? 0 : 850;
-      setTilted(false);
-      if (instance.getLayer('buildings')) instance.setLayoutProperty('buildings', 'visibility', 'none');
-      if (results.length === 1) {
-        instance.easeTo({ center: results[0].point, zoom: 16.8, bearing: 0, pitch: 0, duration });
-      } else {
-        const edge = Math.min(92, Math.floor(canvas.current.clientWidth * 0.15));
-        const padding = { left: edge, right: edge, top: edge, bottom: Math.max(edge, 118) };
-        const camera = instance.cameraForBounds(bounds, { bearing: 0, padding, maxZoom: 17 });
-        if (camera) instance.easeTo({ ...camera, pitch: 0, duration });
-      }
-    }, 175);
+    const origin = document.createElement('div');
+    origin.className = 'walking-origin';
+    origin.textContent = '공과대학 7호관';
+    const start = new Marker({ element: origin, anchor: 'bottom' }).setLngLat(walkingOrigin).addTo(instance);
+    markers[0].togglePopup();
     return () => {
-      window.clearTimeout(timer);
+      start.remove();
       markers.forEach((marker) => marker.remove());
       duplicates.forEach((marker) => { marker.getElement().hidden = false; });
     };
   }, [results]);
+
+  useEffect(() => {
+    const instance = map.current;
+    const source = ready && instance?.getSource('walking-route');
+    if (!source) return;
+    source.setData(route ? {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: route },
+    } : emptyRoute);
+    if (!route) return;
+
+    const bounds = new LngLatBounds();
+    route.forEach((point) => bounds.extend(point));
+    const inset = Math.min(100, Math.floor(canvas.current.clientWidth * .15));
+    const padding = { left: inset, right: inset,
+      top: Math.min(170, Math.floor(canvas.current.clientHeight * .45)), bottom: Math.max(inset, 95) };
+    setTilted(false);
+    instance.setLayoutProperty('buildings', 'visibility', 'none');
+    instance.fitBounds(bounds, {
+      padding, maxZoom: 17, bearing: 0, pitch: 0,
+      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 780,
+    });
+  }, [ready, route]);
 
   function setPerspective(next) {
     const instance = map.current;

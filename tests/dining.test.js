@@ -4,6 +4,8 @@ import { initialConditions, matchingTraits, otherMenus, restaurants, restaurants
 import { diningFlow, initialDiningFlow } from '../src/diningFlow.js';
 import { createMealPlan, mealPlanCommands, recentMeals } from '../src/mealPlan.js';
 import { diningVenues, publicMenuSource } from '../src/menuCatalog.js';
+import campusWalkingRoutes from '../src/campusWalkingRoutes.json' with { type: 'json' };
+import { estimateWalkingMinutes } from '../src/campusWalking.js';
 
 test('공개 영업시간이 저녁인 식당은 점심 추천에서 제외한다', () => {
   const conditions = { ...initialConditions, budget: 30000, party: 4 };
@@ -114,6 +116,17 @@ test('식당 100곳의 주소, 캠퍼스 반경 내 좌표, 메뉴와 공개 출
     assert.ok(menu.length > 0 && new Set(menu.map((place) => place.menu)).size === menu.length, name);
     assert.ok(menu.every((place) => /^[a-z0-9-]{1,40}$/.test(place.id) && place.price > 0), name);
   }
+});
+
+test('도보 경로는 공과대학 7호관 출입구에서 각 실제 식당 좌표까지 이어진다', () => {
+  const { origin, routes } = campusWalkingRoutes;
+  const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.000001;
+  assert.deepEqual(Object.keys(routes).sort(), Object.keys(diningVenues).sort());
+  for (const [id, { point }] of Object.entries(diningVenues)) {
+    assert.ok(routes[id].length > 3 && close(routes[id][0], origin) && close(routes[id].at(-1), point), id);
+  }
+  assert.equal(estimateWalkingMinutes([[127, 35], [127, 35.001]]), 2);
+  assert.equal(estimateWalkingMinutes([[127, 35], [127, 35.001], [127.001, 35.001]]), 3);
 });
 
 test('식사 계획이 같은 날짜·식사에서 동일한 키를 쓰고 유효하지 않은 입력을 거절한다', async () => {

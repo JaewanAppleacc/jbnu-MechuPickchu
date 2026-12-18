@@ -1,12 +1,14 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
-import { areas, avoidances, initialConditions, matchingTraits, meals, otherMenus, searchRestaurants, traitGroupById, traitGroups, won } from './dining.js';
+import { areas, avoidances, initialConditions, meals, otherMenus, searchRestaurants, traitGroupById, traitGroups, won } from './dining.js';
 import { availableGroups, diningFlow, initialDiningFlow } from './diningFlow.js';
+import { walkingMinutesTo } from './campusWalking.js';
 import Modal from './Modal.jsx';
 import './dining-panel.css';
 
 const imageUrl = (name) => `${import.meta.env.BASE_URL}food-index/${name}.webp`;
-const resultsPerPage = 8;
-const initialMapPlaces = 3;
+const recommendationLimit = 5;
+const drawTick = 820;
+const drawCount = 3;
 const reducedMotion = '(prefers-reduced-motion: reduce)';
 
 function moveCardLight(event) {
@@ -71,7 +73,6 @@ function CriterionField({ criteria, onToggle }) {
 }
 
 function MenuResult({ menu, selected, conditions, onToggle, onChange, onSave }) {
-  const matched = matchingTraits(menu, conditions.traits);
   const alternatives = otherMenus(menu, conditions);
   const optionList = useRef(null);
   const mapCheckbox = useRef(null);
@@ -89,14 +90,9 @@ function MenuResult({ menu, selected, conditions, onToggle, onChange, onSave }) 
           <span className="menu-result-titles">
             <strong className="result-restaurant">{menu.name}</strong>
             <span className="result-dish">{menu.menu}</span>
-            <small>{menu.area} · {won(menu.price)} · {menu.priceNote}</small>
+            <small>{won(menu.price)}</small>
           </span>
         </label>
-        <div className="menu-result-notes">
-          <p>{menu.address}</p>
-          <p><a href={menu.source} target="_blank" rel="noreferrer">메뉴 출처 ↗</a></p>
-          {Boolean(matched.length) && <span className="trait-result-match">{matched.join(' · ')}</span>}
-        </div>
         <button type="button" onClick={() => onSave(menu, conditions.meal)}>계획에 담기</button>
       </div>
       {Boolean(alternatives.length) && (
@@ -117,84 +113,184 @@ function MenuResult({ menu, selected, conditions, onToggle, onChange, onSave }) 
   );
 }
 
+function RestaurantDraw({ draw, heading, backLabel, onBack, onMap, onSave }) {
+  const number = draw.candidates.indexOf(draw.winner) + 1;
+  const finished = draw.countdown === 0;
+  const minutes = finished ? walkingMinutesTo(draw.winner.venueId) : null;
+  return (
+    <div className={`restaurant-draw${finished ? ' restaurant-draw--winner' : ''}`}
+      style={{ '--draw-tick': `${drawTick}ms`, '--draw-duration': `${drawTick * drawCount}ms` }}>
+      <div className="draw-content">
+        {finished && <span className="draw-picked-ball" aria-hidden="true">{number}</span>}
+        <h1 id="dining-title" ref={heading} tabIndex={-1}>{finished ? draw.winner.name : '오늘의 한 끼를 뽑는 중'}</h1>
+        {finished ? (
+          <div className="draw-restaurant-details">
+            <p className="draw-dish">{draw.winner.menu} <span>{won(draw.winner.price)}</span></p>
+            {minutes !== null && <p className="place-walk"><span>공대 7호관에서</span><strong>도보 약 {minutes}분</strong></p>}
+          </div>
+        ) : (
+          <div className="draw-drum" aria-hidden="true">
+            {draw.candidates.map((menu, index) => (
+              <span key={menu.id} className="draw-ball" data-picked={menu === draw.winner} style={{ '--ball-index': index }}>{index + 1}</span>
+            ))}
+            <span className="draw-countdown" data-count={draw.countdown} key={draw.countdown}>{draw.countdown}</span>
+          </div>
+        )}
+      </div>
+      <footer className="trait-footer">
+        <button type="button" className="food-secondary food-back" onClick={onBack}>{backLabel}</button>
+        {finished && <div className="result-actions">
+          <button type="button" className="food-secondary" onClick={() => onSave(draw.winner)}>계획에 담기</button>
+          <button type="button" className="food-primary" onClick={() => onMap(draw.winner)}>지도에서 보기 <span aria-hidden="true">↗</span></button>
+        </div>}
+      </footer>
+    </div>
+  );
+}
+
 export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPlans, excludedMenus = [], excludeRecent = false, recentReady = false, onExcludeRecent, recommendRequest = 0, signedIn = false }) {
   const [filters, setFilters] = useState(initialConditions);
   const [flow, dispatch] = useReducer(diningFlow, initialDiningFlow);
   const [menuChoices, setMenuChoices] = useState({});
-  const [visibleCount, setVisibleCount] = useState(resultsPerPage);
+  const [draw, setDraw] = useState(null);
+  const drawOpen = Boolean(draw);
+  const countdown = draw?.countdown ?? 0;
+  const drawing = countdown > 0;
+  const [departure, setDeparture] = useState(null);
   const heading = useRef(null);
   const { stage, criteria, traits, selected } = flow;
   const group = traitGroupById.get(flow.active);
   const conditions = { ...filters, traits, excludedMenus };
-  const results = stage === 'results' ? searchRestaurants(conditions) : [];
+  const results = stage === 'results' ? searchRestaurants(conditions).slice(0, recommendationLimit) : [];
   const chosenMenu = (place) => {
     const choice = menuChoices[place.venueId];
     return choice && !excludedMenus.includes(choice.menu) ? choice : place;
   };
+  const mapCandidates = results.filter((place) => selected.includes(place.venueId)).map(chosenMenu);
 
   useEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true });
-  }, [stage, open]);
+  }, [stage, open, drawing, drawOpen]);
 
   useEffect(() => {
     if (recommendRequest) {
       dispatch({ type: 'criteria' });
       setMenuChoices({});
+      setDraw(null);
+      setDeparture(null);
     }
   }, [recommendRequest]);
 
-  function toggleCriterion(id) {
-    dispatch({ type: 'toggle-criterion', id });
+  useEffect(() => {
+    if (!open || !countdown) return undefined;
+    const timer = window.setTimeout(() => {
+      setDraw((current) => current && { ...current, countdown: current.countdown - 1 });
+    }, drawTick);
+    return () => window.clearTimeout(timer);
+  }, [countdown, open]);
+
+  useEffect(() => {
+    if (!open || !departure) return undefined;
+    const timer = window.setTimeout(() => {
+      dispatch(departure);
+      setDeparture(null);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [departure, open]);
+
+  function nextStep(action) {
+    if (departure) return;
+    if (stage === 'criteria' && diningFlow(flow, action).stage === 'details' && !matchMedia(reducedMotion).matches) {
+      setDeparture(action);
+    } else {
+      dispatch(action);
+    }
+  }
+
+  function close() {
+    setDraw(null);
+    setDeparture(null);
+    onClose();
   }
 
   function patch(field, value) {
     setFilters((current) => ({ ...current, [field]: value }));
-    if (stage === 'results' && field !== 'sort') dispatch({ type: 'details' });
+    setDraw(null);
+    if (stage === 'results') {
+      dispatch({ type: 'details' });
+    }
+  }
+
+  function startDraw(pool) {
+    if (!pool.length || departure) return;
+    const [drawSeed, displaySeed] = crypto.getRandomValues(new Uint32Array(2));
+    const winnerIndex = Math.floor(drawSeed / 4294967296 * pool.length);
+    const displayed = Math.min(recommendationLimit, pool.length);
+    const displayStart = pool.length === displayed ? 0 : winnerIndex + pool.length - displaySeed % displayed;
+    const candidates = Array.from({ length: displayed }, (_, index) => pool[(displayStart + index) % pool.length]);
+    setDraw({ candidates, winner: pool[winnerIndex], countdown: matchMedia(reducedMotion).matches ? 0 : drawCount });
+  }
+
+  function drawFromCatalog() {
+    startDraw(searchRestaurants({
+      ...initialConditions, meal: conditions.meal, budget: Infinity, party: Infinity, excludedMenus,
+    }));
   }
 
   function search(event) {
     event.preventDefault();
     if (!traits.length) return;
-    const ids = searchRestaurants(conditions).slice(0, initialMapPlaces).map((place) => place.venueId);
+    const ids = searchRestaurants(conditions).slice(0, recommendationLimit).map((place) => place.venueId);
     setMenuChoices({});
-    setVisibleCount(resultsPerPage);
     dispatch({ type: 'search', ids });
   }
 
+  const showMealByTitle = stage === 'criteria' && !draw;
+  const mealSwitch = (
+    <div className="meal-switch" role="group" aria-label="식사 선택">
+      {meals.map((meal) => <button type="button" key={meal} aria-pressed={meal === conditions.meal} onClick={() => patch('meal', meal)}>
+        <span aria-hidden="true">{meal === '점심' ? '☀' : '☾'}</span>{meal}
+      </button>)}
+    </div>
+  );
+
   return (
-    <Modal open={open} onClose={onClose} labelId="dining-title" className={`trait-panel trait-panel--${stage}`}>
+    <Modal open={open} onClose={close} labelId="dining-title" className={`trait-panel trait-panel--${stage}`}>
       <header className="trait-header">
-        <div className="meal-switch" role="group" aria-label="식사 선택">
-          {meals.map((meal) => <button type="button" key={meal} aria-pressed={meal === conditions.meal} onClick={() => patch('meal', meal)}>{meal}</button>)}
-        </div>
         <div className="trait-actions">
           {recentReady && <button type="button" className="recent-exclusion" aria-pressed={excludeRecent}
             onClick={() => onExcludeRecent(!excludeRecent)}>{excludeRecent ? '최근 7일 메뉴 제외 ✓' : '최근 메뉴 제외'}</button>}
-          <button type="button" onClick={onPlans}>{signedIn ? '내 식사 기록' : '로그인'}</button>
-          <button type="button" className="round-close" aria-label="추천 창 닫기" onClick={onClose}>×</button>
+          {!showMealByTitle && mealSwitch}
+          <button type="button" onClick={() => { setDeparture(null); onPlans(); }}>{signedIn ? '내 식사 기록' : '로그인'}</button>
+          <button type="button" className="round-close" aria-label="추천 창 닫기" onClick={close}>×</button>
         </div>
       </header>
 
-      {stage === 'criteria' && (
-        <div className="trait-stage trait-stage--criteria">
+      {!draw && stage === 'criteria' && (
+        <div className={`trait-stage trait-stage--criteria${departure ? ' trait-stage--departing' : ''}`}>
           <div className="trait-body">
             <div className="trait-copy">
-              <h1 id="dining-title" tabIndex={-1} ref={heading}>어떤 <span>한 끼?</span></h1>
-              <p className="trait-help">끌리는 기준을 최대 세 가지 골라보세요.</p>
+              <h1 id="dining-title" tabIndex={-1} ref={heading}>메추<span>픽추</span></h1>
+              {mealSwitch}
             </div>
-            <CriterionField criteria={criteria} onToggle={toggleCriterion} />
+            <CriterionField criteria={criteria} onToggle={(id) => nextStep({ type: 'toggle-criterion', id })} />
           </div>
           <footer className="trait-footer">
             <div className="trait-selected" aria-label="선택한 큰 특성">
               {criteria.map((id) => <button type="button" key={id} aria-label={`${traitGroupById.get(id).label} 선택 해제`}
-                onClick={() => toggleCriterion(id)}>{traitGroupById.get(id).label} ×</button>)}
+                onClick={() => nextStep({ type: 'toggle-criterion', id })}>{traitGroupById.get(id).label} ×</button>)}
             </div>
-            <button type="button" className="food-primary" onClick={() => dispatch({ type: 'details' })}>세부 특성 보기 <span aria-hidden="true">↗</span></button>
+            <div className="result-actions">
+              <button type="button" className="food-primary random-choice" disabled={Boolean(departure)}
+                onClick={drawFromCatalog}>랜덤 식당 뽑기 <span aria-hidden="true">✦</span></button>
+              <button type="button" className="food-primary" disabled={Boolean(departure)}
+                onClick={() => nextStep({ type: 'details' })}>세부 특성 보기 <span aria-hidden="true">↗</span></button>
+            </div>
           </footer>
         </div>
       )}
 
-      {stage === 'details' && (
+      {!draw && stage === 'details' && (
         <form className="trait-stage trait-stage--details" onSubmit={search}>
           <div className="detail-layout">
             <aside className="detail-sidebar">
@@ -226,7 +322,7 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
           </div>
           <footer className="trait-footer">
             <div className="trait-footer-left">
-              <button type="button" className="food-secondary" onClick={() => dispatch({ type: 'criteria' })}>← 큰 특성</button>
+              <button type="button" className="food-secondary food-back" onClick={() => dispatch({ type: 'criteria' })}>← 큰 특성</button>
               <div className="trait-selected" aria-label="선택한 세부 특성">{traits.map((label) => (
                 <button type="button" key={label} aria-label={`${label} 선택 해제`}
                   onClick={() => dispatch({ type: 'toggle-trait', label })}>{label} ×</button>
@@ -237,45 +333,39 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
         </form>
       )}
 
-      {stage === 'results' && (
+      {draw && (
+        <RestaurantDraw draw={draw} heading={heading} onBack={() => setDraw(null)}
+          backLabel={stage === 'criteria' ? '← 큰 특성' : '← 추천 메뉴'}
+          onMap={(place) => { setDraw(null); onShowPlaces([place]); }}
+          onSave={(place) => onSave(place, conditions.meal)} />
+      )}
+      {!draw && stage === 'results' && (
         <div className="trait-results">
           <div className="trait-results-header">
-            <div><h1 id="dining-title" tabIndex={-1} ref={heading}>추천 메뉴</h1>
-              <p className="trait-disclosure">{results.length}곳 · 가격과 영업시간은 방문 전 매장에 확인해 주세요.</p></div>
-            <label>정렬 <select value={conditions.sort} onChange={(e) => patch('sort', e.target.value)}>
-              <option value="match">특성 일치순</option><option value="price">낮은 가격순</option>
-            </select></label>
+            <h1 id="dining-title" tabIndex={-1} ref={heading}>추천 메뉴</h1>
           </div>
           <div className="trait-result-scroll">
-            {!results.length && <p role="status">조건에 맞는 후보가 없어요. 예산을 늘리거나 특성을 바꿔보세요.</p>}
-            {results.slice(0, visibleCount).map((place) => <MenuResult key={place.venueId} menu={chosenMenu(place)}
+            {!results.length && <p role="status">조건에 맞는 메뉴가 없어요. 예산이나 특성을 바꿔보세요.</p>}
+            {results.map((place) => <MenuResult key={place.venueId} menu={chosenMenu(place)}
               selected={selected.includes(place.venueId)} conditions={conditions}
               onToggle={() => dispatch({ type: 'toggle', id: place.venueId })}
               onChange={(menu) => setMenuChoices((choices) => ({ ...choices, [place.venueId]: menu }))}
               onSave={onSave} />)}
-            {results.length > visibleCount && (
-              <button type="button" className="food-secondary more-results"
-                onClick={() => setVisibleCount(visibleCount + resultsPerPage)}>
-                추천 더 보기 <span aria-hidden="true">↓</span>
-              </button>
-            )}
           </div>
           <footer className="trait-footer">
-            <button type="button" className="food-secondary" onClick={() => dispatch({ type: 'details' })}>← 세부 특성</button>
-            <button type="button" className="food-secondary random-choice" disabled={!selected.length}
-              onClick={() => {
-                const candidates = results.filter((place) => selected.includes(place.venueId)).map(chosenMenu);
-                const random = new Uint32Array(1);
-                crypto.getRandomValues(random);
-                onShowPlaces([candidates[Math.floor(random[0] / 4294967296 * candidates.length)]]);
-              }}>오늘은 여기! 무작위 선택 ↗</button>
-            <button type="button" className="food-primary" disabled={!selected.length}
-              onClick={() => onShowPlaces(results.filter((place) => selected.includes(place.venueId)).map(chosenMenu))}>
-              지도에 표시 · {selected.length}곳 <span aria-hidden="true">↗</span>
-            </button>
+            <button type="button" className="food-secondary food-back" onClick={() => dispatch({ type: 'details' })}>← 세부 특성</button>
+            <div className="result-actions">
+              <button type="button" className="food-primary random-choice" disabled={!results.length}
+                onClick={() => startDraw(results.map(chosenMenu))}>무작위 선택 <span aria-hidden="true">✦</span></button>
+              <button type="button" className="food-primary" disabled={!mapCandidates.length}
+                onClick={() => onShowPlaces(mapCandidates)}>
+                지도에 표시 <span aria-hidden="true">↗</span>
+              </button>
+            </div>
           </footer>
         </div>
       )}
+
     </Modal>
   );
 }
