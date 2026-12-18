@@ -11,7 +11,7 @@ const cameraEasing = (t) => 1 - (1 - t) ** 3;
 
 setWorkerUrl(workerUrl);
 
-function addPlace(map, place, rank) {
+function addPlace(map, place, rank, offset) {
   const button = document.createElement('button');
   button.className = `place-pin place-pin--${rank ? 'result' : place.type}`;
   if (place.point === campus.gate) button.classList.add('place-pin--gate');
@@ -35,9 +35,9 @@ function addPlace(map, place, rank) {
   const name = document.createElement('strong');
   name.textContent = place.name;
   content.append(name);
-  if (rank || place.approximate) {
+  if (rank || place.address) {
     const note = document.createElement('small');
-    note.textContent = rank ? `${place.menu} · ${won(place.price)}${place.fictional ? ' · 가상 위치' : ' (시연용)'}` : '첨부 지도 기준 · 대략적인 위치';
+    note.textContent = rank ? `${place.menu} · ${won(place.price)} · ${place.priceNote}` : place.address;
     content.append(note);
   }
 
@@ -65,8 +65,7 @@ function addPlace(map, place, rank) {
       const dLon = (place.point[0] - coords.longitude) * radians;
       const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
       const meters = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-      distance.textContent = '직선거리 약 ' + (meters < 1000 ? Math.round(meters / 10) * 10 + 'm' : (meters / 1000).toFixed(1) + 'km')
-        + (place.fictional ? ' · 시연용 위치 기준' : '');
+      distance.textContent = '직선거리 약 ' + (meters < 1000 ? Math.round(meters / 10) * 10 + 'm' : (meters / 1000).toFixed(1) + 'km');
       busy = false;
       locate.disabled = false;
     }, (error) => {
@@ -79,15 +78,15 @@ function addPlace(map, place, rank) {
   content.append(distance, locate);
   const naver = document.createElement('a');
   naver.className = 'place-naver';
-  const query = place.fictional ? `전북대 ${place.cuisine || ''} ${place.menu || '식당'}` : `전주 ${place.name}`;
+  const query = `전주 ${place.name}`;
   naver.href = `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
   naver.target = '_blank';
   naver.rel = 'noopener noreferrer';
-  naver.textContent = place.fictional ? '네이버 지도에서 비슷한 식당 찾기 ↗' : '네이버 지도에서 식당 찾기 ↗';
+  naver.textContent = '네이버 지도에서 찾기 ↗';
   content.append(naver);
   const popup = new Popup({ offset: 20, closeButton: true, maxWidth: '290px', className: 'dining-place-popup' }).setDOMContent(content);
   popup.on('open', measure);
-  return new Marker({ element: button }).setLngLat(place.point).setPopup(popup).addTo(map);
+  return new Marker({ element: button, offset }).setLngLat(place.point).setPopup(popup).addTo(map);
 }
 
 export default function CampusMap({ introActive, introPlaying, panelOpen, results }) {
@@ -164,9 +163,12 @@ export default function CampusMap({ introActive, introPlaying, panelOpen, result
     duplicates.forEach((marker) => { marker.getElement().hidden = true; });
 
     const bounds = new LngLatBounds();
+    const positions = results.map(({ point }) => point.join(','));
     const markers = results.map((place, index) => {
       bounds.extend(place.point);
-      return addPlace(instance, place, index + 1);
+      const shared = positions.flatMap((position, markerIndex) => position === positions[index] ? [markerIndex] : []);
+      const offset = [(shared.indexOf(index) - (shared.length - 1) / 2) * 46, 0];
+      return addPlace(instance, place, index + 1, offset);
     });
     const timer = window.setTimeout(() => {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1,7 +1,8 @@
-import { diningVenues, mockMenus } from './menuCatalog.js';
+import { diningVenues, menuEntries, publicMenuSource } from './menuCatalog.js';
+import { classifyMenu, minimumOrder } from './menuTraits.js';
 
 export const meals = ['점심', '저녁'];
-export const areas = ['전체', '정문 일대', '덕진동', '금암동'];
+export const areas = ['전체', '정문 일대', '덕진동', '금암동', '캠퍼스 주변'];
 export const traitGroups = [
   { id: 'taste', label: '맛', image: 'taste', traits: ['매콤한', '담백한', '달콤짭짤한', '고소한', '진한 맛', '새콤한'] },
   { id: 'texture', label: '식감', image: 'texture', traits: ['쫄깃한', '바삭한', '부드러운', '아삭한', '촉촉한', '꾸덕한'] },
@@ -21,9 +22,17 @@ export const initialConditions = {
   meal: '점심', area: '전체', party: 1, budget: 15000, traits: [], avoid: [], sort: 'match',
 };
 
-export const restaurants = mockMenus.map(([id, venueId, menu, cuisine, price, description, tags, exclusions, times = meals]) => ({
-  ...diningVenues[venueId], id, venueId, menu, cuisine, price, description, tags: [cuisine, ...tags], avoid: exclusions, times,
-}));
+export const restaurants = menuEntries.map((entry) => {
+  const venue = diningVenues[entry.venueId];
+  const minParty = minimumOrder(entry.menu);
+  const { tags, avoid } = classifyMenu(entry.menu, entry.price, minParty);
+  const menuTime = entry.menu.includes('점심') ? '점심' : entry.menu.includes('저녁') ? '저녁' : null;
+  return {
+    ...venue, ...entry, minParty, tags: [entry.cuisine, ...tags], avoid,
+    times: menuTime ? [menuTime] : (venue.hours ?? meals),
+    priceNote: venue.source === publicMenuSource ? '2022년 공개 가격' : '공개 메뉴판 가격',
+  };
+});
 export const restaurantsById = new Map(restaurants.map((place) => [place.id, place]));
 
 export const matchingTraits = (place, selected) => selected.filter((trait) => place.tags.includes(trait));
@@ -33,7 +42,7 @@ function specifications({ meal, area, budget, party, avoid, excludedMenus = [] }
   return [
     (place) => place.times.includes(meal),
     (place) => area === '전체' || place.area === area,
-    (place) => place.price <= budget && place.capacity >= party,
+    (place) => place.price <= budget && place.minParty <= party,
     (place) => !avoid.some((tag) => place.avoid.includes(tag)),
     (place) => !excludedMenus.includes(place.menu),
   ];

@@ -24,7 +24,7 @@ function MealFilters({ conditions, patch }) {
         <label className="filter-select">인원<select value={conditions.party} onChange={(e) => patch('party', Number(e.target.value))}>
           {[1, 2, 3, 4, 5, 6, 7, 8].map((party) => <option key={party} value={party}>{party}명</option>)}
         </select></label>
-        <label className="filter-budget">1인 예산 <strong>{won(conditions.budget)}</strong><input type="range" aria-label="1인 예산"
+        <label className="filter-budget">메뉴 예산 <strong>{won(conditions.budget)}</strong><input type="range" aria-label="메뉴 예산"
           min="4000" max="30000" step="500" value={conditions.budget} style={{ '--budget-fill': `${(conditions.budget - 4000) / 260}%` }}
           onChange={(e) => patch('budget', Number(e.target.value))} /></label>
         <fieldset className="filter-avoid"><legend>빼고 싶은 메뉴</legend>
@@ -77,11 +77,12 @@ function MenuResult({ menu, selected, conditions, onToggle, onChange, onSave }) 
           <span className="menu-result-titles">
             <strong className="result-restaurant">{menu.name}</strong>
             <span className="result-dish">{menu.menu}</span>
-            <small>{menu.area} · {won(menu.price)}</small>
+            <small>{menu.area} · {won(menu.price)} · {menu.priceNote}</small>
           </span>
         </label>
         <div className="menu-result-notes">
-          <p>{menu.description}</p>
+          <p>{menu.address}</p>
+          <p><a href={menu.source} target="_blank" rel="noreferrer">메뉴 출처 ↗</a></p>
           {Boolean(matched.length) && <span className="trait-result-match">{matched.join(' · ')}</span>}
         </div>
         <button type="button" onClick={() => onSave(menu, conditions.meal)}>계획에 담기</button>
@@ -95,7 +96,6 @@ function MenuResult({ menu, selected, conditions, onToggle, onChange, onSave }) 
                 <button type="button" onClick={() => choose(item)}>
                   <strong>{item.menu}</strong><span>{won(item.price)}</span><span aria-hidden="true">↗</span>
                 </button>
-                <p>{item.description}</p>
               </li>
             ))}
           </ul>
@@ -249,7 +249,7 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
         <div className="trait-results">
           <div className="trait-results-header">
             <div><h1 id="dining-title" tabIndex={-1} ref={heading}>추천 메뉴</h1>
-              <p className="trait-disclosure">{results.length}곳 · 시연 데이터</p></div>
+              <p className="trait-disclosure">{results.length}곳 · 가격과 영업시간은 방문 전 매장에 확인해 주세요.</p></div>
             <label>정렬 <select value={conditions.sort} onChange={(e) => patch('sort', e.target.value)}>
               <option value="match">특성 일치순</option><option value="price">낮은 가격순</option>
             </select></label>

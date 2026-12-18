@@ -114,7 +114,7 @@ export default function PlansPanel({ onClose, initialChoice, onRecommend }) {
             : read.error ? <p role="alert">{read.error}</p>
               : recentMeals(plans).length ? <ul>{recentMeals(plans).map((plan) => {
                 const place = restaurantsById.get(plan.restaurantId);
-                return <li key={plan.id}><span><strong>{place?.menu ?? '메뉴 정보 없음'}</strong><small>{place?.name}</small></span>
+                return <li key={plan.id}><span><strong>{place?.menu ?? '이전 메뉴'}</strong><small>{place?.name}</small></span>
                   <time>{plan.date.slice(5)} · {plan.meal}</time></li>;
               })}</ul> : <p>계획에서 ‘먹었어요’를 누르면 여기에 기록돼요.</p>}
           <button type="button" className="food-primary" disabled={busy || read.loading || Boolean(read.error) || read.uid !== user.uid}
@@ -157,7 +157,7 @@ export default function PlansPanel({ onClose, initialChoice, onRecommend }) {
             const place = restaurantsById.get(plan.restaurantId);
             return (
               <article key={plan.id}>
-                <p><small>{plan.date} · {plan.meal}{plan.completedAt ? ' · 식사 완료' : ''}</small><strong>{place?.menu ?? '메뉴 정보 없음'}</strong>{plan.note && <span>{plan.note}</span>}</p>
+                <p><small>{plan.date} · {plan.meal}{plan.completedAt ? ' · 식사 완료' : ''}</small><strong>{place?.menu ?? '이전 메뉴'}</strong>{plan.note && <span>{plan.note}</span>}</p>
                 <div className="plan-buttons">
                   {removeId === plan.id ? (
                     <>

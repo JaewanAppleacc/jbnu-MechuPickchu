@@ -3,7 +3,7 @@ import test from 'node:test';
 import { initialConditions, matchingTraits, otherMenus, restaurants, restaurantsById, searchRestaurants, toggleTrait, traitGroups } from '../src/dining.js';
 import { diningFlow, initialDiningFlow } from '../src/diningFlow.js';
 import { createMealPlan, mealPlanCommands, recentMeals } from '../src/mealPlan.js';
-import { diningVenues } from '../src/menuCatalog.js';
+import { diningVenues, publicMenuSource } from '../src/menuCatalog.js';
 import { criterionSlots } from '../src/criterionLayout.js';
 
 test('큰 특성 10개가 움직이는 동안에도 정해진 화면 영역 안에서 겹치지 않는다', () => {
@@ -21,12 +21,10 @@ test('큰 특성 10개가 움직이는 동안에도 정해진 화면 영역 안�
   }
 });
 
-test('점심 전용 메뉴는 저녁 추천에서 제외한다', () => {
-  const conditions = { ...initialConditions, traits: ['떡'] };
-  const lunch = searchRestaurants(conditions);
-  assert.ok(lunch.some((place) => place.id === 'twotto'));
-  assert.ok(lunch.every((place) => place.times.includes('점심')));
-  assert.deepEqual(searchRestaurants({ ...conditions, meal: '저녁' }), []);
+test('공개 영업시간이 저녁인 식당은 점심 추천에서 제외한다', () => {
+  const conditions = { ...initialConditions, budget: 30000, party: 4 };
+  assert.ok(searchRestaurants(conditions).every((place) => place.name !== '종종'));
+  assert.ok(searchRestaurants({ ...conditions, meal: '저녁' }).some((place) => place.name === '종종'));
 });
 
 test('예산·인원·지역·제외 조건을 모두 검사하고 포함 특성을 집계한다', () => {
@@ -39,11 +37,15 @@ test('예산·인원·지역·제외 조건을 모두 검사하고 포함 특성
   assert.ok(mild.length > 0 && visible.length > 0);
   for (const place of [...mild, ...visible]) {
     assert.equal(place.area, base.area);
-    assert.ok(place.capacity >= base.party && place.price <= base.budget);
+    assert.ok(place.minParty <= base.party && place.price <= base.budget);
   }
   assert.ok(mild.every((place) => !place.avoid.includes('매운맛')));
   assert.ok(visible.some((place) => place.avoid.includes('매운맛')));
-  assert.deepEqual(matchingTraits(visible[0], base.traits), ['매콤한', '한식', '혼밥']);
+  assert.ok(visible.every((place) => matchingTraits(place, base.traits).length > 0));
+  const group = { ...initialConditions, party: 4, budget: 50000 };
+  const individual = { ...group, party: 1 };
+  assert.ok(searchRestaurants(group).some((place) => place.minParty > 1));
+  assert.ok(searchRestaurants(individual).every((place) => place.minParty === 1));
 });
 
 test('가격순과 특성 일치순을 독립적으로 실행한다', () => {
@@ -97,11 +99,14 @@ test('기준을 선택하지 않았거나 하나만 골라도 세부 특성에 �
 });
 
 test('식당의 다른 메뉴에도 식사·예산·제외 조건을 적용한다', () => {
-  const main = restaurantsById.get('cheonil');
-  const conditions = { ...initialConditions, meal: '저녁', budget: 10000, avoid: ['고기', '해산물'] };
-  assert.deepEqual(otherMenus(main, conditions).map((place) => place.id), ['cheonil-egg-rice']);
-  const options = otherMenus(restaurantsById.get('twotto-roll'), { ...initialConditions, meal: '저녁' });
-  assert.ok(options.every((place) => place.venueId === 'twotto' && place.id !== 'twotto'));
+  const main = restaurants.find((place) => place.name === '한베 음식점' && place.menu === '월남쌈');
+  const conditions = { ...initialConditions, meal: '저녁', budget: 10000, avoid: ['고기'] };
+  const options = otherMenus(main, conditions);
+  assert.ok(options.some((place) => place.menu === '반미'));
+  assert.ok(options.every((place) => place.venueId === main.venueId && place.id !== main.id));
+  assert.ok(options.every((place) => place.price <= 10000 && !place.avoid.includes('고기')));
+  const dinner = restaurants.find((place) => place.name === '종종');
+  assert.deepEqual(otherMenus(dinner, { ...initialConditions, budget: 50000 }), []);
 });
 
 test('화면에 제시하는 모든 세부 특성에 메뉴가 있고 지도에서는 장소가 중복되지 않는다', () => {
@@ -110,27 +115,26 @@ test('화면에 제시하는 모든 세부 특성에 메뉴가 있고 지도에�
   }
   const results = searchRestaurants({ ...initialConditions, traits: ['분식', '중식'] });
   assert.ok(results.length > 8);
-  assert.equal(new Set(results.map((place) => place.point.join(','))).size, results.length);
   assert.equal(new Set(results.map((place) => place.venueId)).size, results.length);
 });
 
-test('식당 100곳에 고유한 지도 좌표와 세 가지 이상의 메뉴를 제공한다', () => {
+test('식당 100곳의 주소, 캠퍼스 반경 내 좌표, 메뉴와 공개 출처를 제공한다', () => {
   const venues = Object.entries(diningVenues);
   assert.equal(venues.length, 100);
-  assert.equal(new Set(venues.map(([, place]) => place.point.join(','))).size, 100);
   assert.equal(restaurantsById.size, restaurants.length);
-  for (const [venueId, { name, point: [longitude, latitude] }] of venues) {
+  assert.equal(venues.filter(([, place]) => place.source !== publicMenuSource).length, 11);
+  for (const [venueId, { name, address, source, point: [longitude, latitude] }] of venues) {
     const menu = restaurants.filter((place) => place.venueId === venueId);
-    assert.ok(new Set(menu.map((place) => place.menu)).size >= 3, name);
-    assert.ok(longitude >= 127.12275 && longitude <= 127.14410, name);
-    assert.ok(latitude >= 35.83510 && latitude <= 35.84513, name);
-    assert.ok(menu.every((place) => /^[a-z0-9-]{1,40}$/.test(place.id)), name);
+    assert.ok(name && address.includes('전주시') && source.startsWith('https://'), name);
+    assert.ok(Math.hypot((longitude - 127.1316304) * 90.2, (latitude - 35.8414538) * 111.2) <= 2, name);
+    assert.ok(menu.length > 0 && new Set(menu.map((place) => place.menu)).size === menu.length, name);
+    assert.ok(menu.every((place) => /^[a-z0-9-]{1,40}$/.test(place.id) && place.price > 0), name);
   }
-  assert.ok(searchRestaurants({ ...initialConditions, traits: ['새콤한'] }).some((place) => place.fictional));
 });
 
 test('식사 계획이 같은 날짜·식사에서 동일한 키를 쓰고 유효하지 않은 입력을 거절한다', async () => {
-  const input = { date: '2026-12-15', meal: '점심', restaurantId: 'twotto', note: '  식사 메모  ' };
+  const lunch = restaurants.find((place) => place.menu === '돌게간장백반(점심)');
+  const input = { date: '2026-12-15', meal: '점심', restaurantId: lunch.id, note: '  식사 메모  ' };
   assert.equal(createMealPlan(input).id, '2026-12-15_lunch');
   assert.equal(createMealPlan(input).note, '식사 메모');
   assert.throws(() => createMealPlan({ ...input, date: '2026-02-31' }), /날짜/);
@@ -141,7 +145,11 @@ test('식사 계획이 같은 날짜·식사에서 동일한 키를 쓰고 유�
 
 test('최근 식사는 한국 날짜 기준 7일의 완료 기록만 포함하고 동일 메뉴명을 다른 식당에서도 제외한다', () => {
   const date = '2026-12-15';
-  const complete = { completedAt: { seconds: 1 }, meal: '점심', restaurantId: 'twotto-roll' };
+  const menuName = '순대국밥';
+  const conditions = { ...initialConditions, traits: ['한식', '국물이 있는'], sort: 'price' };
+  const dishes = searchRestaurants(conditions).filter((place) => place.menu === menuName);
+  assert.ok(dishes.length > 1);
+  const complete = { completedAt: { seconds: 1 }, meal: '점심', restaurantId: dishes[0].id };
   const records = [
     { ...complete, date: '2026-12-09' },
     { ...complete, date: '2026-12-08' },
@@ -152,10 +160,10 @@ test('최근 식사는 한국 날짜 기준 7일의 완료 기록만 포함하�
   ];
   const recent = recentMeals(records, date);
   assert.deepEqual(recent.map((plan) => plan.date), [date, '2026-12-09']);
-  const excludedMenus = ['채소 김밥'];
-  const conditions = { ...initialConditions, excludedMenus };
-  const results = searchRestaurants(conditions);
+  const excludedMenus = [menuName];
+  const excluding = { ...conditions, excludedMenus };
+  const results = searchRestaurants(excluding);
   assert.ok(results.length > 0);
-  assert.ok(results.every((place) => place.menu !== '채소 김밥'));
-  for (const result of results) assert.ok(otherMenus(result, conditions).every((menu) => !excludedMenus.includes(menu.menu)));
+  assert.ok(results.every((place) => place.menu !== menuName));
+  for (const result of results) assert.ok(otherMenus(result, excluding).every((menu) => !excludedMenus.includes(menu.menu)));
 });
