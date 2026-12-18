@@ -7,6 +7,19 @@ import './dining-panel.css';
 const imageUrl = (name) => `${import.meta.env.BASE_URL}food-index/${name}.webp`;
 const resultsPerPage = 8;
 const initialMapPlaces = 3;
+const reducedMotion = '(prefers-reduced-motion: reduce)';
+
+function moveCardLight(event) {
+  if (event.pointerType === 'touch' || matchMedia(reducedMotion).matches) return;
+  const card = event.currentTarget;
+  const { left, top, width, height } = card.getBoundingClientRect();
+  const x = (event.clientX - left) / width;
+  const y = (event.clientY - top) / height;
+  card.style.setProperty('--light-x', `${x * 100}%`);
+  card.style.setProperty('--light-y', `${y * 100}%`);
+  card.style.setProperty('--pitch', `${(0.5 - y) * 18}deg`);
+  card.style.setProperty('--yaw', `${(x - 0.5) * 18}deg`);
+}
 
 function FoodPhoto({ group, className }) {
   return group.image ? <img className={className} src={imageUrl(group.image)} alt="" /> : null;
@@ -38,11 +51,12 @@ function MealFilters({ conditions, patch }) {
 function CriterionField({ criteria, onToggle }) {
   return (
     <div className="criterion-field" role="group" aria-label="큰 특성">
-      {traitGroups.map((group) => {
+      {traitGroups.map((group, index) => {
         const selected = criteria.includes(group.id);
         return (
           <button type="button" key={group.id} className="criterion-card"
-            aria-label={group.label} aria-pressed={selected} onClick={() => onToggle(group.id)}>
+            style={{ '--card-order': index }} aria-label={group.label} aria-pressed={selected}
+            onPointerMove={moveCardLight} onClick={() => onToggle(group.id)}>
             <span className="criterion-photo"><FoodPhoto group={group} className="criterion-image" /></span>
             <span className="criterion-text">
               <span className="criterion-caption">{group.label}</span>
@@ -141,9 +155,10 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
   function search(event) {
     event.preventDefault();
     if (!traits.length) return;
+    const ids = searchRestaurants(conditions).slice(0, initialMapPlaces).map((place) => place.venueId);
     setMenuChoices({});
     setVisibleCount(resultsPerPage);
-    dispatch({ type: 'search', ids: searchRestaurants(conditions).slice(0, initialMapPlaces).map((place) => place.venueId) });
+    dispatch({ type: 'search', ids });
   }
 
   return (
@@ -197,9 +212,10 @@ export default function DiningPanel({ open, onClose, onShowPlaces, onSave, onPla
             </aside>
             <div className="detail-field">
               <h1 id="dining-title" tabIndex={-1} ref={heading}>{group.label}</h1>
-              <div className="detail-options" role="group" aria-label={`${group.label} 세부 특성`}>
-                {group.traits.map((label) => (
+              <div className="detail-options" role="group" aria-label={`${group.label} 세부 특성`} key={group.id}>
+                {group.traits.map((label, index) => (
                   <button type="button" className="detail-option" key={label} aria-label={label}
+                    style={{ '--option-order': index }}
                     aria-pressed={traits.includes(label)}
                     onClick={() => dispatch({ type: 'toggle-trait', label })}>
                     <span className="detail-option-mark" aria-hidden="true">{traits.includes(label) ? '✓' : ''}</span><span>{label}</span>
