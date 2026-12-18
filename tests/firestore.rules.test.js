@@ -5,6 +5,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { createPlansRepository } from '../src/plansRepository.js';
 import { createMealPlan } from '../src/mealPlan.js';
+import { restaurants } from '../src/dining.js';
 
 test('소유자 CRUD, 중복 방지, 타인·비로그인 거절', async (context) => {
   const env = await initializeTestEnvironment({
@@ -18,24 +19,26 @@ test('소유자 CRUD, 중복 방지, 타인·비로그인 거절', async (contex
   const owner = env.authenticatedContext(ownerId).firestore();
   const stranger = env.authenticatedContext(`other-${salt}`).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
-  const plan = createMealPlan({ date: '2026-12-15', meal: '점심', restaurantId: 'twotto' });
+  const firstMenu = restaurants.find((place) => place.name === '덕천식당' && place.menu === '콩나물국밥');
+  const secondMenu = restaurants.find((place) => place.name === '덕천식당' && place.menu === '순대국밥');
+  const plan = createMealPlan({ date: '2026-12-15', meal: '점심', restaurantId: firstMenu.id });
   const path = `users/${ownerId}/mealPlans/${plan.id}`;
   const ownerDoc = doc(owner, path);
   const repo = createPlansRepository(owner);
 
   await assertSucceeds(repo.create(ownerId, plan));
   await assert.rejects(repo.create(ownerId, plan), { code: 'meal/duplicate' });
-  assert.equal((await assertSucceeds(getDoc(ownerDoc))).data().restaurantId, 'twotto');
+  assert.equal((await assertSucceeds(getDoc(ownerDoc))).data().restaurantId, firstMenu.id);
   await assertSucceeds(getDocs(collection(owner, `users/${ownerId}/mealPlans`)));
-  await assertSucceeds(repo.update(ownerId, { ...plan, restaurantId: 'cheonil', note: '메모 변경' }));
+  await assertSucceeds(repo.update(ownerId, { ...plan, restaurantId: secondMenu.id, note: '메모 변경' }));
   assert.equal((await getDoc(ownerDoc)).data().note, '메모 변경');
 
   const result = await new Promise((resolve, reject) => {
     const unsubscribe = repo.watch(ownerId, (plans) => { unsubscribe(); resolve(plans); }, reject);
   });
-  assert.equal(result[0].restaurantId, 'cheonil');
+  assert.equal(result[0].restaurantId, secondMenu.id);
 
-  const forged = { date: plan.date, meal: '저녁', note: '', restaurantId: 'cheonil', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  const forged = { date: plan.date, meal: '저녁', note: '', restaurantId: secondMenu.id, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
   await assertFails(setDoc(doc(owner, `users/${ownerId}/mealPlans/wrong_slot`), forged));
   await assertFails(updateDoc(ownerDoc, { date: '2026-12-17', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(ownerDoc, { note: 'x'.repeat(161), updatedAt: serverTimestamp() }));
@@ -49,11 +52,11 @@ test('소유자 CRUD, 중복 방지, 타인·비로그인 거절', async (contex
   await assertSucceeds(repo.complete(ownerId, plan.id, true));
   assert.ok((await getDoc(ownerDoc)).data().completedAt);
   await assert.rejects(repo.update(ownerId, { ...plan, note: '완료 후 수정' }));
-  await assertFails(updateDoc(ownerDoc, { restaurantId: 'twotto-roll', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ownerDoc, { restaurantId: firstMenu.id, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(stranger, path), { completedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
   await assertSucceeds(repo.complete(ownerId, plan.id, false));
   await assertSucceeds(repo.update(ownerId, { ...plan, note: '완료 취소 후 수정' }));
-  const future = createMealPlan({ date: '2099-12-15', meal: '점심', restaurantId: 'twotto-roll' });
+  const future = createMealPlan({ date: '2099-12-15', meal: '점심', restaurantId: firstMenu.id });
   await assertSucceeds(repo.create(ownerId, future));
   await assertFails(repo.complete(ownerId, future.id, true));
   await assertSucceeds(repo.remove(ownerId, future.id));
