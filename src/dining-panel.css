@@ -91,14 +91,40 @@
 .trait-actions .round-close { width: 41px; padding: 0; font-size: 24px; line-height: 1; }
 
 .trait-stage, .trait-results {
+  position: relative;
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  animation: selector-arrive .35s cubic-bezier(.16,.78,.3,1) both;
 }
 @keyframes selector-arrive {
-  from { opacity: .35; transform: translateY(8px); }
+  from { opacity: .35; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trait-stage--criteria { --scene-shift: -24px; }
+  .food-modal-shade--open :is(.trait-body, .detail-layout, .trait-results-header, .trait-result-scroll) {
+    animation: dining-scene-in .52s cubic-bezier(.16,.8,.22,1) backwards;
+  }
+  .food-modal-shade--open :is(.trait-stage, .trait-results)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(112deg, transparent 30%, #e8ae7628 45%, #fff8dfb0 51%, transparent 67%);
+    animation: dining-scene-light .62s cubic-bezier(.15,.65,.34,1) both;
+  }
+}
+
+@keyframes dining-scene-in {
+  from { opacity: .16; translate: var(--scene-shift, 28px) 9px; clip-path: inset(0 0 8% 0 round 18px); }
+  to { opacity: 1; translate: 0; clip-path: inset(0); }
+}
+@keyframes dining-scene-light {
+  0% { opacity: 0; translate: -102% 0; }
+  24% { opacity: .8; }
+  100% { opacity: 0; translate: 102% 0; }
 }
 .trait-body {
   min-height: 0;
@@ -123,7 +149,11 @@
   gap: 10px 24px;
   padding: 0;
 }
-.trait-stage--criteria .trait-copy h1 { font-size: clamp(32px, min(6.7vw, 9dvh), 108px); }
+.trait-stage--criteria .trait-copy h1 {
+  font-size: clamp(32px, min(6.7vw, 9dvh), 108px);
+  color: #32221b;
+}
+.trait-stage--criteria .trait-copy h1 span { color: #a34227; }
 .trait-stage--criteria .trait-help { margin: 0 0 2px; font-size: clamp(12px, 1vw, 19px); }
 .trait-copy {
   position: relative;
@@ -213,13 +243,30 @@
   background: #fffaf1;
   color: var(--ink);
   text-align: left;
-  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+  transition: border-color .16s ease, background-color .16s ease, box-shadow .22s ease, translate .22s ease;
 }
 .criterion-card:hover { border-color: #814934; box-shadow: 0 4px 12px #42302420; }
 .criterion-card:focus-visible { outline: 2px solid #814934; outline-offset: 2px; }
 .criterion-card[aria-pressed="true"] { border-color: #814934; background: #f2e0d0; }
-.criterion-photo { position: relative; overflow: hidden; background: #d9c6b0; }
-.criterion-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.criterion-photo { position: relative; overflow: hidden; isolation: isolate; background: #d9c6b0; }
+.criterion-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .34s cubic-bezier(.2,.72,.2,1);
+}
+.criterion-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 35%), #ffdbae9c, #f59c4430 34%, transparent 62%);
+  mix-blend-mode: screen;
+  transition: opacity .22s ease;
+}
 .criterion-text {
   display: grid;
   align-content: center;
@@ -244,6 +291,31 @@
   font: 600 clamp(13px, 1vw, 19px)/1 system-ui, sans-serif;
 }
 .criterion-card[aria-pressed="true"] .criterion-indicator { border-color: #fff4e5; background: #814934; color: #fffaf0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .food-modal-shade--open .criterion-card {
+    animation: food-card-arrive .52s cubic-bezier(.18,.78,.22,1) calc(28ms * var(--card-order)) backwards;
+  }
+  .criterion-card[aria-pressed="true"] .criterion-indicator { animation: food-card-check .38s cubic-bezier(.24,1.6,.46,1); }
+  .trait-stage--details .detail-option {
+    animation: selector-arrive .38s cubic-bezier(.16,.78,.3,1) calc(20ms * var(--option-order)) backwards;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .criterion-card:hover { translate: 0 -4px; box-shadow: 0 8px 19px #58362137; }
+  .criterion-card:hover .criterion-image {
+    transform: perspective(430px) rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg)) scale(1.13);
+  }
+  .criterion-card:hover .criterion-photo::after { opacity: .85; }
+}
+@keyframes food-card-arrive {
+  from { opacity: 0; transform: perspective(700px) translateY(20px) rotateX(-15deg) scale(.955); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes food-card-check {
+  from { scale: .58; opacity: .35; }
+  to { scale: 1; opacity: 1; }
+}
 
 .detail-layout {
   display: grid;
@@ -404,9 +476,8 @@
 .dining-launch button + button { background: #eeeae0; }
 
 @media (min-width: 1600px) and (min-height: 900px) {
-  .food-modal-shade:has(> :is(.trait-panel--criteria, .trait-panel--details)) { background: #111511d1; }
-  .trait-panel--criteria,
-  .trait-panel--details {
+  .food-modal-shade:has(> .trait-panel) { background: #111511d1; }
+  .trait-panel {
     width: max(1330px, 64vw);
     height: max(820px, 70dvh);
   }
@@ -473,8 +544,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .food-modal-shade, .food-modal-shade > section, .detail-option, .criterion-card { transition: none; }
-  .trait-stage, .trait-results { animation: none; }
+  .food-modal-shade, .food-modal-shade > section, .detail-option,
+  .criterion-card, .criterion-image, .criterion-photo::after { transition: none; }
 }
 .plans-panel { display: grid; grid-template-rows: auto minmax(0,1fr); width: min(100%,570px); max-height: calc(100dvh - 28px); background: #fff5e9; }
 .plans-panel .trait-header { background: #efdff2; }
